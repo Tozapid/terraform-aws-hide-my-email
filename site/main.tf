@@ -9,6 +9,8 @@ resource "aws_acm_certificate" "this" {
   provider          = aws.global
   domain_name       = var.domain
   validation_method = "DNS"
+  # CloudFront takes ECDSA for viewers only on P-256, stronger than RSA 2048.
+  key_algorithm = "EC_prime256v1"
 
   lifecycle {
     create_before_destroy = true
@@ -54,7 +56,7 @@ resource "aws_cloudfront_distribution" "this" {
   #checkov:skip=CKV_AWS_310:Two S3 origins and one API origin, each with its own path. A failover group is not needed.
   #checkov:skip=CKV_AWS_86:The access logs are standard logging v2 (access-logs.tf); the legacy logging block needs a bucket ACL.
   #checkov:skip=CKV_AWS_305:Geo restriction is not required for this private page.
-  #checkov:skip=CKV_AWS_174:Without a domain the default CloudFront certificate allows no minimum TLS version; with one it is TLSv1.2_2021.
+  #checkov:skip=CKV_AWS_174:Without a domain the default CloudFront certificate allows no minimum TLS version; with one it is TLSv1.2_2025.
   provider            = aws.global
   enabled             = true
   is_ipv6_enabled     = true
@@ -169,7 +171,7 @@ resource "aws_cloudfront_distribution" "this" {
     cloudfront_default_certificate = var.domain == null
     acm_certificate_arn            = var.domain == null ? null : aws_acm_certificate_validation.this[0].certificate_arn
     ssl_support_method             = var.domain == null ? null : "sni-only"
-    minimum_protocol_version       = var.domain == null ? null : "TLSv1.2_2021"
+    minimum_protocol_version       = var.domain == null ? null : "TLSv1.2_2025"
   }
 }
 
