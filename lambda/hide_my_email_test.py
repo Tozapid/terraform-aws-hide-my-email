@@ -734,6 +734,7 @@ class ApiTest(Base):
         result = app.handler(self.event("GET", "/api/aliases"), None)
         cookies = dict(cookie.split("; ")[0].split("=", 1) for cookie in result["cookies"])
         self.assertEqual(cookies["CloudFront-Key-Pair-Id"], "K123")
+        self.assertEqual(cookies["CloudFront-Hash-Algorithm"], "SHA256")
         for cookie in result["cookies"]:
             self.assertIn("Path=/attachments; Secure; HttpOnly; SameSite=Strict; Max-Age=3600", cookie)
         decode = lambda value: base64.b64decode(value.replace("-", "+").replace("_", "=").replace("~", "/"))
@@ -743,7 +744,7 @@ class ApiTest(Base):
         self.assertGreater(statement["Condition"]["DateLessThan"]["AWS:EpochTime"], time.time() + 3500)
         key = app.load_rsa_private_key(TEST_KEY)
         signed = int.from_bytes(decode(cookies["CloudFront-Signature"]), "big")
-        expected = app.SHA1_DIGEST_INFO + hashlib.sha1(policy).digest()
+        expected = app.SHA256_DIGEST_INFO + hashlib.sha256(policy).digest()
         self.assertTrue(pow(signed, key["e"], key["n"]).to_bytes(128, "big").endswith(b"\x00" + expected), "a valid PKCS#1 v1.5 signature")
         app.handler(self.event("GET", "/api/aliases"), None)
         self.assertEqual(self.ssm.reads, 1, "the key is read once")
@@ -755,7 +756,7 @@ class ApiTest(Base):
     def test_sign_out_clears_the_cookie(self):
         result = app.handler(self.event("DELETE", "/api/session"), None)
         self.assertEqual(result["statusCode"], 200)
-        self.assertEqual(len(result["cookies"]), 3)
+        self.assertEqual(len(result["cookies"]), 4)
         for cookie in result["cookies"]:
             self.assertRegex(cookie, r"^CloudFront-[A-Za-z-]+=; Path=/attachments; .*Max-Age=0$")
 

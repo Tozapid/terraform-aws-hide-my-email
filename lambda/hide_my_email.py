@@ -130,7 +130,7 @@ MESSAGE_BODY_LIMIT = 4 * TEXT_LIMIT
 # answer renews it.
 COOKIE_SECONDS = 3600
 # DER prefix of a SHA-1 DigestInfo for PKCS#1 v1.5 signatures.
-SHA1_DIGEST_INFO = bytes.fromhex("3021300906052b0e03021a05000414")
+SHA256_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
 # Names that are not given out as aliases: the usual role addresses.
 RESERVED = {"noreply", "postmaster", "abuse", "hostmaster", "webmaster", "bounce", "mailer-daemon"}
 ALIAS_RE = re.compile(r"^[a-z0-9](?:[a-z0-9._-]{0,38}[a-z0-9])?$")
@@ -1739,7 +1739,7 @@ def attach_cookies(result):
 def attachment_cookies(expired=False):
     attributes = f"Path=/{env('ATTACHMENTS_PREFIX').rstrip('/')}; Secure; HttpOnly; SameSite=Strict; Max-Age="
     if expired:
-        return [f"{name}=; {attributes}0" for name in ("CloudFront-Policy", "CloudFront-Signature", "CloudFront-Key-Pair-Id")]
+        return [f"{name}=; {attributes}0" for name in ("CloudFront-Policy", "CloudFront-Signature", "CloudFront-Key-Pair-Id", "CloudFront-Hash-Algorithm")]
     import time
 
     policy = json.dumps({
@@ -1751,11 +1751,12 @@ def attachment_cookies(expired=False):
             "Condition": {"DateLessThan": {"AWS:EpochTime": int(time.time()) + COOKIE_SECONDS}},
         }]
     }, separators=(",", ":")).encode()
-    signature = rsa_sha1_sign(policy, signing_key())
+    signature = rsa_sha256_sign(policy, signing_key())
     return [
         f"CloudFront-Policy={cloudfront_b64(policy)}; {attributes}{COOKIE_SECONDS}",
         f"CloudFront-Signature={cloudfront_b64(signature)}; {attributes}{COOKIE_SECONDS}",
         f"CloudFront-Key-Pair-Id={env('CLOUDFRONT_KEY_PAIR_ID')}; {attributes}{COOKIE_SECONDS}",
+        f"CloudFront-Hash-Algorithm=SHA256; {attributes}{COOKIE_SECONDS}",
     ]
 
 
@@ -1773,7 +1774,8 @@ def signing_key():
     return _signing_key
 
 
-# CloudFront wants RSASSA-PKCS1-v1_5 with SHA-1. The runtime has no crypto
+# CloudFront takes RSASSA-PKCS1-v1_5 with SHA-256 when the cookie
+# CloudFront-Hash-Algorithm says so; without it, SHA-1. The runtime has no crypto
 # package, so the key is read from its DER form and signed with plain pow(),
 # as in the inventory-boxes stack.
 def der_read(data, offset):
@@ -1810,9 +1812,9 @@ def load_rsa_private_key(pem):
     return {"n": n, "e": e, "d": d, "p": p, "q": q, "dp": dp, "dq": dq, "qinv": qinv}
 
 
-def rsa_sha1_sign(message, key):
+def rsa_sha256_sign(message, key):
     size = (key["n"].bit_length() + 7) // 8
-    digest = SHA1_DIGEST_INFO + hashlib.sha1(message).digest()
+    digest = SHA256_DIGEST_INFO + hashlib.sha256(message).digest()
     encoded = b"\x00\x01" + b"\xff" * (size - len(digest) - 3) + b"\x00" + digest
     m = int.from_bytes(encoded, "big")
     s1 = pow(m, key["dp"], key["p"])
