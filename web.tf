@@ -92,6 +92,9 @@ locals {
     # The backups section of the settings, the same in every module.
     "backups.js"  = "text/javascript; charset=utf-8"
     "backups.css" = "text/css; charset=utf-8"
+    # The loading indicator and the first screen, the same in every module.
+    "loading.js"  = "text/javascript; charset=utf-8"
+    "loading.css" = "text/css; charset=utf-8"
     "favicon.svg" = "image/svg+xml"
     # The BIMI logo of the domain, SVG Tiny PS.
     "bimi.svg" = "image/svg+xml"
