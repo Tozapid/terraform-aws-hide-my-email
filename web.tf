@@ -85,10 +85,13 @@ resource "aws_s3_bucket_policy" "web" {
 
 locals {
   web_assets = {
-    "index.html"  = "text/html; charset=utf-8"
-    "app.js"      = "text/javascript; charset=utf-8"
-    "i18n.js"     = "text/javascript; charset=utf-8"
-    "styles.css"  = "text/css; charset=utf-8"
+    "index.html" = "text/html; charset=utf-8"
+    "app.js"     = "text/javascript; charset=utf-8"
+    "i18n.js"    = "text/javascript; charset=utf-8"
+    "styles.css" = "text/css; charset=utf-8"
+    # The backups section of the settings, the same in every module.
+    "backups.js"  = "text/javascript; charset=utf-8"
+    "backups.css" = "text/css; charset=utf-8"
     "favicon.svg" = "image/svg+xml"
     # The BIMI logo of the domain, SVG Tiny PS.
     "bimi.svg" = "image/svg+xml"
@@ -113,9 +116,14 @@ resource "aws_s3_object" "config" {
   cache_control = "no-cache"
   # The demo publishes its sign-in on the sign-in screen; nothing else is.
   content = templatefile("${path.module}/web/config.js.tftpl", {
-    region       = local.region
-    user_pool_id = aws_cognito_user_pool.main.id
-    client_id    = aws_cognito_user_pool_client.web.id
+    # The settings show the backups (site-backup.tf) where they are on, and in
+    # the demo, turned off.
+    backup = jsonencode(local.site_backup)
+    # What the backups hold, for the settings; the demo shows them too.
+    backup_contents = jsonencode({ table = true, users = true, files = keys(local.site_backup_files), ssm = "/${local.name}/" })
+    region          = local.region
+    user_pool_id    = aws_cognito_user_pool.main.id
+    client_id       = aws_cognito_user_pool_client.web.id
     demo = jsonencode(var.demo ? {
       email    = var.admin_email
       password = var.admin_password
