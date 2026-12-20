@@ -619,6 +619,9 @@ dialog.modal { width: min(680px, calc(100% - 24px)); padding: 0; }
 
 /* Settings */
 .settings-body p { margin: 0; }
+.settings-group + .settings-group { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+.settings-group > div { display: grid; gap: 12px; }
+.settings-group h3 { margin: 0 0 12px; font-size: 16px; }
 .settings-body .note { display: grid; gap: 6px; }
 .pair { display: grid; gap: 10px; }
 .qr { width: auto; height: auto; justify-self: start; image-rendering: pixelated; }
