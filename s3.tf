@@ -1,6 +1,6 @@
 # Mail: received messages under incoming/ (kept mail_retention_days), the
 # message log under messages/ and the attachments of logged messages under
-# attachments/, which only the page or the demo reset deletes. CloudFront
+# attachments/, which only the page deletes. CloudFront
 # reads attachments/ for holders of the signed cookie.
 resource "aws_s3_bucket" "mail" {
   #checkov:skip=CKV_AWS_145:SSE-S3 is enough here. A customer managed key would add a monthly charge.

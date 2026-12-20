@@ -1,0 +1,2 @@
+This is the static demo. A site with mail serves the public OpenPGP key of the
+alias at this link (Web Key Directory), where mail programs look for it.

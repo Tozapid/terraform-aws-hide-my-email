@@ -254,10 +254,7 @@
     loginCard([
       el("img", { class: "login-mark", src: "/favicon.svg", alt: "" }),
       el("h1", {}, "Hide My Email"),
-      demo.email ? el("p", { class: "demo-note" }, [
-        t("demo.signIn", { email: demo.email, password: demo.password }),
-        demo.reset ? " " + t("demo.reset", { hours: demo.reset }) : "",
-      ]) : null,
+      demo.email ? el("p", { class: "demo-note" }, t("demo.signIn", { email: demo.email, password: demo.password })) : null,
       el("label", {}, [t("login.email"), email]),
       el("label", {}, [t("login.password"), password]),
       el("button", { class: "primary", type: "submit" }, t("login.signIn")),
@@ -456,8 +453,8 @@
   }
 
   function sandboxNote() {
-    if (!state.mail) {
-      return el("p", { class: "note" }, [el("strong", {}, t("noMail.title")), t(config.demo && config.demo.reset ? "noMail.textReset" : "noMail.text", { hours: config.demo && config.demo.reset })]);
+    if (!state.mail || config.demo) {
+      return el("p", { class: "note" }, [el("strong", {}, t("noMail.title")), t(config.demo ? "noMail.textDemo" : "noMail.text")]);
     }
     if (state.production) return null;
     return el("p", { class: "note" }, [
@@ -1096,15 +1093,17 @@
 
   // Account ----------------------------------------------------------------
 
-  // The settings, one tab per part. Visitors of the demo share one account:
-  // none may change its password or lock it behind their own authenticator
-  // app, so those tabs are left out there.
+  // The settings, one tab per part.
   function showAccount(section) {
-    const sections = config.demo ? [] : [["password", t("password.title")], ["mfa", t("mfa.title")]];
+    // Visitors of a demo with a server share one account: none may change its
+    // password or lock it behind their own authenticator app. The static demo
+    // shows every section; its answers refuse what it cannot do.
+    const shared = config.demo && !config.demo.static;
+    const sections = shared ? [] : [["security", t("security.title")]];
     sections.push(["language", t("language.title")], ["tokens", t("tokens.title")]);
     if (state.pgp) sections.push(["pgp", t("pgp.title")]);
     // Backups of the whole site (backups.js): the user of the site, where the
-    // module has them on, and in the demo turned off.
+    // module has them on, and in a demo.
     if ((config.backup || config.demo) && window.SiteBackups) sections.push(["backups", window.SiteBackups.title(language)]);
     sections.push(["version", t("version.title")]);
     let current = sections.some(([key]) => key === section) ? section : sections[0][0];
@@ -1144,11 +1143,10 @@
           apiBase: config.apiBase || "/api",
           token: async () => (await currentSession()).getIdToken().getJwtToken(),
           lang: language,
-          demo: Boolean(config.demo),
+          demo: Boolean(shared),
           contents: config.backupContents || {},
         });
-      } else if (current === "password") body.append(passwordForm());
-      else if (current === "mfa") showMfa(body);
+      } else if (current === "security") showSecurity(body);
       else if (current === "tokens") showTokens(body);
       else if (current === "pgp") showPgp(body);
       else if (current === "version") showVersion(body);
@@ -1287,6 +1285,15 @@
       el("label", { class: "switch" }, [box, t("pgp.sign")]),
       el("p", { class: "muted small" }, t("pgp.hint")),
     );
+  }
+
+  function showSecurity(part) {
+    const mfa = el("div");
+    part.replaceChildren(
+      el("section", { class: "settings-group" }, [el("h3", {}, t("password.title")), passwordForm()]),
+      el("section", { class: "settings-group" }, [el("h3", {}, t("mfa.title")), mfa]),
+    );
+    showMfa(mfa);
   }
 
   function passwordForm() {

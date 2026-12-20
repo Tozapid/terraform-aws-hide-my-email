@@ -2,15 +2,5 @@
 # preview.
 output "site_url" {
   description = "Address of the page."
-  value       = module.hide.site_url
-}
-
-output "site_urls" {
-  description = "Addresses of the page."
-  value       = module.hide.site_urls
-}
-
-output "user_pool_id" {
-  description = "Cognito user pool of the page."
-  value       = module.hide.user_pool_id
+  value       = "https://${aws_cloudfront_distribution.web.domain_name}"
 }

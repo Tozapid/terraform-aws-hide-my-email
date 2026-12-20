@@ -8,9 +8,7 @@ Everything is Terraform and AWS managed services; the logic is one Python Lambda
 
 **<https://dkvhfbgof6jkv.cloudfront.net>**
 
-Sign in with `demo@example.com` / `Demo-Password-1` (the fields are filled in for you).
-
-The demo has **no mail**: it neither receives nor sends a single message. Everything else works on example data — create, edit, switch off, pin and delete aliases, sort and search them, read the example messages with their attachments, add correspondents to an alias and get their reply addresses, make an API key and create aliases with it (for example from Bitwarden), switch the language. The demo is public and goes back to its initial state **six hours after the first change** (a demo nobody changes is not reset): aliases, API keys and the message log are wiped, the examples of [`seed/seed.json`](seed/seed.json) are written again, the demo password is put back and any other user is deleted. Changing the password and two-factor authentication are hidden in the demo, so no visitor can lock the others out.
+The demo is **static files**: the real page of [`web/`](web) with no server behind it, so nothing has to wake up and no sign-in is asked. Create, edit, switch off and delete aliases, sort and search them, read the example messages with their attachments, write to a correspondent and get their reply address, make an API key, switch the language: the answers of the API are made in your browser ([`demo/web/api.js`](demo/web/api.js)) over the examples of [`seed/seed.json`](seed/seed.json). **No mail is received or sent**: a message you write goes to the log of your browser and nowhere else, and the signing keys are made up. What you change stays in your browser; **Start over** at the bottom of the page brings the examples back. Every section of the settings is there to look at and click through: the password, two-factor authentication and the backups answer "Not available in the demo" to a change.
 
 ## Features
 
@@ -76,7 +74,6 @@ flowchart LR
   CF -->|/api/*, /.well-known/openpgpkey/*| API[API Gateway] --> L
   CF -->|/attachments/*, signed cookie| MAIL
   B -->|sign in| COG[Cognito]
-  EB[EventBridge Scheduler, demo only, after a change] --> R[Lambda: reset]
 ```
 
 | Part | Service |
@@ -90,7 +87,6 @@ flowchart LR
 | API | API Gateway HTTP API: `/api/*` with a Cognito JWT authorizer, `/api/v1/*` (addy.io) with an API key checked by the Lambda |
 | Signatures | Ed25519 OpenPGP keys derived from a secret in SSM (`pgp.tf`), never stored; `cryptography` in a Lambda layer built while planning; Web Key Directory through CloudFront and API Gateway |
 | Attachments | CloudFront `/attachments/*` with a one-hour signed cookie set by the API (`trusted_key_groups`, key in SSM) |
-| Demo reset | Lambda `lambda/reset.py`, a one-off EventBridge Scheduler schedule that the first change makes |
 
 ### How mail moves
 
@@ -136,7 +132,7 @@ sequenceDiagram
   L-->>S: the public key of the address
 ```
 
-The demo has no mail: only the page part works there, and nothing is sent.
+The demo has no mail: nothing is received or sent there.
 
 ### OpenPGP signatures and the Web Key Directory
 
@@ -162,10 +158,10 @@ Before signing, text parts are turned into quoted-printable and the others into 
 
 Two switches:
 
-- **Settings → PGP → Sign outgoing mail** (kept in DynamoDB; `PUT /api/settings/pgp` with `{"signing": false}`). Off, mail goes out without `signature.asc` and the aliases show no key. WKD keeps serving the keys, so the mail already sent can still be checked, and switching back on gives the same keys. The demo reset switches it back on.
+- **Settings → PGP → Sign outgoing mail** (kept in DynamoDB; `PUT /api/settings/pgp` with `{"signing": false}`). Off, mail goes out without `signature.asc` and the aliases show no key. WKD keeps serving the keys, so the mail already sent can still be checked, and switching back on gives the same keys.
 - **`pgp_enabled = false`** removes PGP altogether: no signatures, no PGP tab, no key on the page, no WKD (route in API Gateway, path and header in CloudFront), no layer and so no build while planning. Only the secret stays, so that `true` again gives every address the same key.
 
-The demo has no mail, so it signs nothing, but it shows the keys and serves WKD at its `*.cloudfront.net` address.
+An installation without mail signs nothing, but it shows the keys and serves WKD at its `*.cloudfront.net` address. The static demo shows made-up keys.
 
 A reply code is 12 characters of a SHA-256 of "alias + sender", so one sender always gets the same relay address; the readable part before it is only for people. The full data model is in the docstring of [`lambda/hide_my_email.py`](lambda/hide_my_email.py).
 
@@ -210,8 +206,7 @@ module "hide" {
 | `max_aliases`, `max_tokens`, `max_relays` | `0` | Limits; `0` for none |
 | `mail_retention_days` | `30` | Days a received message stays under `incoming/` |
 | `mail_bucket_name` | `""` | Name of the mail bucket; empty: `<name>-mail-<account id>` |
-| `demo`, `demo_domain` | `false`, `hide.example.com` | Public demo: the sign-in published and filled in, password change and two-factor authentication hidden; the domain the aliases show without `domains` |
-| `reset_delay_hours` | `0` | Hours after the first change that the demo is reset (`6` there); `0`: no reset |
+| `demo`, `demo_domain` | `false`, `hide.example.com` | Public demo: the sign-in published and filled in, without password change and two-factor authentication; the domain the aliases show without `domains` |
 | `access_logs_bucket` | `""` | Bucket of the access logs (see [Access logs](#access-logs)) |
 | `site_backup` | `false` | Backups of the whole site to `<name>-backups-<account>` (see [Backups](#backups)) |
 | `releases_repository` | `Tozapid/terraform-aws-hide-my-email` | The releases Settings → Version compares with |
@@ -229,13 +224,11 @@ Steps to production:
 
 ### The demo
 
-[`demo/`](demo) is the root module of the public demo, the same code with mail turned off:
+[`demo/`](demo) is the root module of the public demo, and it does **not** deploy the module: only a private bucket and a CloudFront distribution (`demo/site.tf`) at its CloudFront address. It serves `web/` as it is, with two changes: `index.html` loads `demo/web/kit.js` and `demo/web/api.js` in place of the Cognito library, and `config.js` carries the examples. `kit.js`, the same in every `*-serverless` module, stands in for the sign-in, answers `/api` and keeps the changes in the browser; `api.js` holds the rules of this API. **A change of the API that the page relies on goes into `demo/web/api.js` too.** No Lambda, API Gateway, Cognito or DynamoDB.
 
-- no domains: nothing is created in SES, no DNS is touched, no MX points anywhere; the page answers at its `*.cloudfront.net` address with CloudFront's certificate;
-- aliases show the placeholder domain `demo_domain` (`hide.example.com`), and the API answers `mail_disabled` where mail would be needed (verifying a forwarding address, sending a new message); correspondents can still be added;
-- the sign-in is published and filled in (`demo = true`), password change and two-factor authentication are hidden;
-- the reset (`reset_delay_hours`, six hours after the first change) rebuilds everything from `seed/seed.json`, and `max_aliases` / `max_tokens` / `max_relays` (`100`, `20`, `200`) keep visitors from filling the table;
-- point-in-time recovery is off and the buckets are deleted with their content on `terraform destroy`.
+The demo used to be the module itself. `demo/moved.tf` keeps its bucket and distribution, and so its address; the rest is destroyed. The CI refuses a plan that destroys a data bucket, the table or the user pool, so the first apply after this change is done by hand ([From a workstation](#from-a-workstation)).
+
+The module keeps the input `demo` for anyone who wants a public demo with a server; nothing resets its data.
 
 ## Deploy
 
@@ -266,7 +259,7 @@ Steps to production:
 
 [`.github/workflows/terraform.yml`](.github/workflows/terraform.yml) only calls the shared workflow of [Tozapid/demo-ci-cd-skeleton](https://github.com/Tozapid/demo-ci-cd-skeleton), with `working_directory: demo`; the same caller and the same jobs serve Hide-My-Email, inventory-serverless-aws and wiki-serverless-aws:
 
-- every push and pull request, three jobs side by side: `terraform fmt` and `terraform validate` of `demo/`, and with it of the module; the Lambda tests; the page's syntax check and its tests, where there are any;
+- every push and pull request, side by side: `terraform fmt` and `terraform validate` of `demo/` and, through `tests/module/`, of the module; the Lambda tests; the page's syntax check and its tests, where there are any;
 - pull requests from this repository: `terraform plan` in the environment `demo`, summary in the run;
 - a preview of a pull request, by hand: Run workflow with `preview` = its number deploys its last push once more as `hme-demo-pr<number>`, with its own state, and comments the address on it; it is destroyed when the pull request is merged or closed, by hand (`destroy`), or by the daily sweep, which also takes those not deployed for a week;
 - a push to `main` or a manual run: plan and apply in the environment `demo`. The job stops if the plan would destroy or replace a bucket, the table or the user pool; such a change has to be applied by hand. A manual run from another branch (Actions → terraform → Run workflow, pick the branch) deploys that branch the same way, over the same site: handy to try a change on the demo before merging. The next push to `main` puts main back. Applies run one at a time across branches.
@@ -295,7 +288,7 @@ terraform init \
 terraform apply
 ```
 
-The addresses of the page are in `terraform output site_urls` of `demo/`.
+The addresses of the page are in `terraform output site_url` of `demo/`.
 
 ## API
 
@@ -354,19 +347,19 @@ Nothing runs between messages and page views, and most services stay within the 
 
 | Service | Test environment (demo) | Production, light use* | Price |
 | --- | --- | --- | --- |
-| Lambda | 720 resets + API calls: free | ~5,000 invocations: free | free allowance |
-| API Gateway HTTP API | < 10,000 requests: $0.01 | ~5,000 requests: $0.01 | ~$1.20 per million |
-| DynamoDB on demand | ~30,000 writes from the resets: $0.03 | < 10,000 requests: $0.01 | ~$0.76 / $0.15 per million writes / reads |
-| DynamoDB point-in-time recovery | off | < 0.1 GB: < $0.01 | ~$0.24 per GB-month |
-| S3 (page, mail, log) | < 10 MB: < $0.01 | ~1 GB: $0.03 | ~$0.0245 per GB-month |
+| Lambda | — | ~5,000 invocations: free | free allowance |
+| API Gateway HTTP API | — | ~5,000 requests: $0.01 | ~$1.20 per million |
+| DynamoDB on demand | — | < 10,000 requests: $0.01 | ~$0.76 / $0.15 per million writes / reads |
+| DynamoDB point-in-time recovery | — | < 0.1 GB: < $0.01 | ~$0.24 per GB-month |
+| S3 (page, mail, log) | < $0.01 | ~1 GB: $0.03 | ~$0.0245 per GB-month |
 | CloudFront | free | free | free allowance |
-| Cognito, TOTP included | free | free | free up to 10,000 MAU |
-| SSM parameters, EventBridge schedule, ACM certificates | free | free | free |
-| CloudWatch Logs | free | free | free allowance |
+| Cognito, TOTP included | — | free | free up to 10,000 MAU |
+| SSM parameters, EventBridge schedule, ACM certificates | — | free | free |
+| CloudWatch Logs | — | free | free allowance |
 | SES receiving | — | 500 messages: $0.10 | $0.10 per 1,000 + $0.09 per 1,000 chunks of 256 KB |
 | SES sending (forwards and replies) | — | 600 messages: $0.06 | $0.10 per 1,000 + $0.12 per GB of attachments |
 | Route 53 hosted zone (per domain whose DNS is in Route 53) | — | 1 zone: $0.50 | $0.50 per zone a month (first 25 zones), queries $0.40 per million; alias queries to CloudFront are free |
-| **Total** | **≈ $0.05 a month** | **≈ $0.75 a month** | |
+| **Total** | **under $0.01 a month** | **≈ $0.75 a month** | |
 | *Optional:* SES dedicated IP | — | +$24.95 a month per IP | standard dedicated IP; managed IPs: a monthly fee plus per message |
 | *Optional:* VMC/CMC for BIMI in Gmail | — | a few hundred dollars a year | from the certificate authority |
 
@@ -374,7 +367,7 @@ Nothing runs between messages and page views, and most services stay within the 
 
 ## Backups
 
-With `site_backup = true` (production; the demo shows the section turned off) the module backs up the whole site to a bucket of its own, `<name>-backups-<account>` (`site-backup.tf`, encrypted with the AWS managed key `aws/s3`):
+With `site_backup = true` (production; the demo shows the section with made-up backups) the module backs up the whole site to a bucket of its own, `<name>-backups-<account>` (`site-backup.tf`, encrypted with the AWS managed key `aws/s3`):
 
 - the DynamoDB table, every item as DynamoDB JSON;
 - the Cognito users with their attributes, groups and two-factor state, and the groups (Cognito gives no passwords and no authenticator secrets);
@@ -411,7 +404,7 @@ The bucket is yours, in the same account: its policy has to let `delivery.logs.a
 - `/attachments/*` needs a cookie signed with the stack's key: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/attachments`, one hour, set by the API after the token is checked and cleared at sign-out.
 - Buckets are private: public access blocked, read only by the stack's distributions (origin access control); the mail bucket only under `attachments/`. Responses of `/api/*` and `/attachments/*` are never cached.
 - `/.well-known/openpgpkey/*` is public, as WKD has to be: it answers the policy and the public keys of the addresses of the domain it is asked on, nothing else.
-- The Lambda is invoked only by the SES receipt rule and this API (and the reset by its schedule).
+- The Lambda is invoked only by the SES receipt rule and this API.
 - The page shows messages as text only, builds its DOM itself, and its content security policy allows scripts only from itself and two pinned jsDelivr packages with subresource integrity.
 
 ## Repository
@@ -426,19 +419,20 @@ The bucket is yours, in the same account: its policy has to let `delivery.logs.a
 | `s3.tf`, `dynamodb.tf` | The mail bucket and the table |
 | `cloudfront.tf`, `site.tf`, `site/` | What every distribution shares; the module of the page on one domain (certificate and distribution), called per domain |
 | `web.tf`, `web/` | The page: bucket, files, translations (`i18n.js`), the BIMI logo |
-| `reset.tf`, `lambda/reset.py`, `seed/seed.json` | The reset of the demo and its examples, with tests in `reset_test.py` |
-| `demo/` | The public demo, a call of the module |
+| `seed/seed.json` | The examples of the static demo |
+| `demo/` | The public demo: static files, with `demo/web/` in place of the API |
+| `tests/module/` | A call of the module for `terraform validate` in the CI |
 | `examples/production/` | A starting point for production |
 
 ## Tests
 
 ```bash
-cd lambda && python3 -m unittest -v hide_my_email_test pgp_test reset_test
+cd lambda && python3 -m unittest -v hide_my_email_test pgp_test
 ```
 
 The signature tests need the `cryptography` package (`pip install -r lambda/requirements.txt`; CI installs it) and check the keys and signatures with a real `gpg` where there is one; without the package they are skipped.
 
-On fake S3, DynamoDB, SES, SSM and Cognito: forwarding and replies on several domains, the message log and attachments, the signed cookie (checked as a real PKCS#1 v1.5 signature), the page API, the addy.io API with keys, rejection of strangers, the installation without mail and its limits, and the demo reset end to end through the API. The fake table refuses DynamoDB reserved words without `ExpressionAttributeNames`, as DynamoDB does.
+On fake S3, DynamoDB, SES, SSM and Cognito: forwarding and replies on several domains, the message log and attachments, the signed cookie (checked as a real PKCS#1 v1.5 signature), the page API, the addy.io API with keys, rejection of strangers, and the installation without mail and its limits. Every example of `seed/seed.json` must pass the checks of the page. The fake table refuses DynamoDB reserved words without `ExpressionAttributeNames`, as DynamoDB does.
 
 ## Limitations
 
