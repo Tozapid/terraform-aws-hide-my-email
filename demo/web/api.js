@@ -60,7 +60,12 @@
   const fail = (status, code) => { throw new ApiError(status, code, ERRORS[code]); };
 
   const now = () => iso(new Date());
-  const pick = (list) => list[crypto.getRandomValues(new Uint32Array(1))[0] % list.length];
+  // Draws again until the byte fits the list (256 items at most): every item is equally likely.
+  const pick = (list) => {
+    let index;
+    do [index] = crypto.getRandomValues(new Uint8Array(1)); while (index >= list.length);
+    return list[index];
+  };
   const bytesOf = (text) => new TextEncoder().encode(text);
   const base64 = (bytes) => btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 
